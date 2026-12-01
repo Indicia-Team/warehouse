@@ -187,6 +187,49 @@ class RestApiSyncRemoteInaturalistTest extends Indicia_DatabaseTestCase {
   }
 
   /**
+   * Checks that an incoming NULL DWC attribute deletes its existing value.
+   */
+  public function testNullDwcAttributeValueIsDeletedOnUpdate() {
+    self::$db->query(
+      'UPDATE sample_attributes SET term_name=? WHERE id=1',
+      ['coordinateUncertaintyInMeters']
+    );
+    api_persist::initDwcAttributes(self::$db, 1);
+    $observation = [
+      'id' => 'iNat:test-null-coordinate-uncertainty',
+      'taxonName' => 'Test taxon',
+      'startDate' => '2026-01-01',
+      'endDate' => '2026-01-01',
+      'dateType' => 'D',
+      'recordedBy' => 'PHPUnit',
+      'east' => '-0.59649',
+      'north' => '51.65815',
+      'projection' => 'WGS84',
+      'coordinateUncertaintyInMeters' => 26164,
+    ];
+
+    api_persist::taxonObservation(self::$db, $observation, 1, 1, 1, TRUE, FALSE);
+    $observation['coordinateUncertaintyInMeters'] = NULL;
+    api_persist::taxonObservation(self::$db, $observation, 1, 1, 1, TRUE, FALSE);
+
+    $sampleId = self::$db->query(
+      'SELECT sample_id FROM occurrences WHERE external_key=?',
+      [$observation['id']]
+    )->current()->sample_id;
+    $activeValues = self::$db->query(
+      'SELECT count(*) FROM sample_attribute_values WHERE sample_id=? AND sample_attribute_id=1 AND deleted=false',
+      [$sampleId]
+    )->current()->count;
+    $deletedValues = self::$db->query(
+      'SELECT count(*) FROM sample_attribute_values WHERE sample_id=? AND sample_attribute_id=1 AND deleted=true',
+      [$sampleId]
+    )->current()->count;
+
+    $this->assertSame(0, (int) $activeValues);
+    $this->assertSame(1, (int) $deletedValues);
+  }
+
+  /**
    * Inserts a current skipped occurrence for a test server.
    *
    * @param string $serverId

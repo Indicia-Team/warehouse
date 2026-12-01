@@ -178,8 +178,10 @@ class api_persist {
    *   The DwC term.
    */
   private static function copyDwcAttribute(array $observation, array &$values, $type, $term) {
-    if (!empty($observation[$term]) && !empty(self::$dwcAttributes["{$type}Attrs"][$term])) {
-      $values[self::$dwcAttributes["{$type}Attrs"][$term]] = $observation[$term];
+    if (array_key_exists($term, $observation) && !empty(self::$dwcAttributes["{$type}Attrs"][$term])) {
+      // An empty value causes an existing attribute value to be deleted on
+      // update, whereas NULL is ignored by the submission handling.
+      $values[self::$dwcAttributes["{$type}Attrs"][$term]] = $observation[$term] ?? '';
     }
   }
 
