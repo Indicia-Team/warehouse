@@ -29,14 +29,14 @@ defined('SYSPATH') or die('No direct script access.');
  *
  * @var string
  */
-$config['version'] = '9.27.25';
+$config['version'] = '9.27.26';
 
 /**
  * Version release date.
  *
  * @var string
  */
-$config['release_date'] = '2026-11-26';
+$config['release_date'] = '2026-12-01';
 
 /**
  * Link to the code repository downloads page.
