@@ -47,6 +47,7 @@ BACKUP=( \
   ../application/config/database.php \
   ../application/config/email.php \
   ../modules/rest_api/config/rest.php \
+  ../modules/rest_api_sync/config/rest_api_sync.php \
   ../modules/spatial_index_builder/config/spatial_index_builder.php \
   ../modules/request_logging/config/request_logging.php
 )
@@ -61,9 +62,11 @@ DIR=../application/config
 cp ${DIR}/config.php.travis ${DIR}/config.php
 cp ${DIR}/email.php.travis ${DIR}/email.php# Alter site domain as apache is on a different port compared to Travis
 sed -i "s/127.0.0.1/127.0.0.1:${PORT}/" ${DIR}/config.php
-# Provide a config file for the rest_api, spatial_index_builder and request_logging modules
+# Provide config files for the rest_api, rest_api_sync, spatial_index_builder and request_logging modules
 DIR=../modules/rest_api/config
 cp ${DIR}/rest.php.travis  ${DIR}/rest.php
+DIR=../modules/rest_api_sync/config
+cp ${DIR}/rest_api_sync.php.travis  ${DIR}/rest_api_sync.php
 DIR=../modules/spatial_index_builder/config
 cp ${DIR}/spatial_index_builder.php.travis  ${DIR}/spatial_index_builder.php
 DIR=../modules/request_logging/config
