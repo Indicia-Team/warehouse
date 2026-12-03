@@ -36,6 +36,10 @@ class inflector {
 class Service_Base_Controller {}
 
 class ImportRecoveryRecord extends stdClass {
+  public $id = 0;
+  public $reversible = FALSE;
+  public $reversed_on = NULL;
+
   public function set_metadata() {}
   public function save() {}
   public function getAllErrors() {
@@ -44,8 +48,15 @@ class ImportRecoveryRecord extends stdClass {
 }
 
 class ORM {
+  public static $import;
+
   public static function factory(...$args) {
-    return new ImportRecoveryRecord();
+    global $scenario;
+    $import = new ImportRecoveryRecord();
+    foreach ($scenario['import'] ?? [] as $field => $value) {
+      $import->$field = $value;
+    }
+    return self::$import = $import;
   }
 }
 
@@ -75,6 +86,7 @@ class Database {
   }
 
   public function query($sql) {
+    global $scenario;
     self::$queries[] = $sql;
     if (str_contains($sql, 'COUNT(*)')) {
       return new ImportRecoveryResult([(object) self::$counts]);
@@ -82,7 +94,7 @@ class Database {
     if (str_contains($sql, 'DROP TABLE')) {
       return new ImportRecoveryResult();
     }
-    $rows = [
+    $rows = $scenario['exportRows'] ?? [
       ['saved', 2, NULL, 'yes'],
       ['pending', 3, NULL, 'no'],
       ['invalid', 4, '{"comment":"invalid"}', 'no'],
@@ -108,8 +120,8 @@ $config = [
   'tableName' => 'recovery_test',
   'entity' => 'occurrence',
   'parentEntity' => 'sample',
-  'global-values' => ['website_id' => 1],
-  'columns' => ['Comment' => ['tempDbField' => 'comment']],
+  'global-values' => ['website_id' => 1] + ($scenario['global-values'] ?? []),
+  'columns' => $scenario['columns'] ?? ['Comment' => ['tempDbField' => 'comment']],
   'isExcel' => FALSE,
   'totalRows' => 249,
   'rowsProcessed' => $scenario['processed'] ?? 200,
@@ -121,7 +133,16 @@ $config = [
 ];
 import2ChunkHandler::saveConfig('recovery', $config);
 
-if ($scenario['action'] === 'export') {
+if ($scenario['action'] === 'save-import') {
+  import2ChunkHandler::saveImportRecord($config);
+  $response = ORM::$import;
+}
+elseif ($scenario['action'] === 'tidy-columns') {
+  $method = new ReflectionMethod(Import_2_Controller::class, 'tidyUpColumnsList');
+  $method->setAccessible(TRUE);
+  $response = $method->invoke(new Import_2_Controller(), $scenario['headings']);
+}
+elseif ($scenario['action'] === 'export') {
   $_GET = ['config-id' => 'recovery'] + ($scenario['options'] ?? []);
   ob_start();
   (new Import_2_Controller())->get_errors_file();

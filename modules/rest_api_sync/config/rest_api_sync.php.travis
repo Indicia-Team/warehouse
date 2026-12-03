@@ -1,0 +1,9 @@
+<?php
+
+/**
+ * Configuration used when running the automated test suite.
+ */
+$config['user_id'] = 'TEST';
+$config['taxon_list_id'] = 1;
+$config['dataset_name_attr_id'] = 99;
+$config['servers'] = [];
