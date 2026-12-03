@@ -69,7 +69,7 @@ class Image extends Image_Core {
           $config = array(
             'thumb' => array('width'  => 100, 'height' => 100, 'crop' => true),
             'med' => array('width'  => 500),
-            'default' => array('width'  => 1024, 'upscale'=>false)
+            'default' => array('width'  => 1500, 'upscale'=>false)
           );
         }
         foreach ($config as $imageName => $settings) {

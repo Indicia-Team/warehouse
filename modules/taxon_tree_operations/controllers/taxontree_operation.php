@@ -147,7 +147,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
  *   - icon: CSS class used to display the node icon.
  *   - a_attr: Additional node attributes including tooltip text.
  */
-  public function tree($parentId = NULL, $taxonListId = 15, $preferred = TRUE) {
+  public function tree($parentId = NULL, $taxonListId = 15, $preferred = TRUE, $allowDataEntry = TRUE) {
     $this->auto_render = FALSE;
     $db = Database::instance();
     $taxonListId = (int) $taxonListId;
@@ -156,6 +156,13 @@ class Taxontree_operation_Controller extends Indicia_Controller {
     } else {
       $parentId = (int) $parentId;
       $where = "parent_id = $parentId";
+    }
+
+    $allowWhereA = "";
+    $allowWhereB = "";
+    if ($allowDataEntry) {
+      $allowWhereA = " AND ttl.allow_data_entry = true";
+      $allowWhereB = " AND c.allow_data_entry = true"; 
     }
 
     $preferredWhereA = "";
@@ -190,6 +197,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
           AND ttl.parent_id IS NULL
           AND NOT ttl.deleted
           AND NOT t.deleted
+          $allowWhereA
           AND t.scientific = true
           $preferredWhereA
         UNION ALL
@@ -219,6 +227,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
         WHERE c.taxon_list_id = ?
           AND NOT c.deleted
           AND NOT t.deleted
+          $allowWhereB
           AND t.scientific = true
           $preferredWhereB
       )
@@ -320,6 +329,9 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       $taxonListId
     );
     $occurrenceStats = $this->getOccurrenceStats($taxonMeaningId);
+    
+  //  $occurrences = $this->fetchOccurrences($taxonMeaningId);
+
     $groups = $this->getGroups($taxonMeaningId);
     $designations = $this->getDesignations($taxonMeaningId); 
     $parentRow=$this->getParents(
@@ -329,9 +341,11 @@ class Taxontree_operation_Controller extends Indicia_Controller {
     if ($parentRow) {
         $path = explode(',', trim($parentRow->path, '{}'));
         $taxonPath = explode(',', trim($parentRow->taxon_path, '{}'));
+        $meaningPath = explode(',', trim($parentRow->meaning_path));
     } else {
         $path = [];
         $taxonPath = [];
+        $meaningPath = [];
     }
     $data = [];
     foreach ($rows as $row) {
@@ -354,6 +368,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       'names' => (array) $data,
       'path' => $path,
       'taxon_path' => $taxonPath,
+      'meaning_path' => $meaningPath
     ]);
   }
 
@@ -417,9 +432,11 @@ class Taxontree_operation_Controller extends Indicia_Controller {
         if ($parentRow) {
             $row['path'] = explode(',', trim($parentRow->path, '{}'));
             $row['taxonPath'] = explode(',', trim($parentRow->taxon_path, '{}'));
+            $row['meaningPath'] = explode(',', trim($parentRow->meaning_path, '{}'));
         } else {
             $row['path'] = [];
             $row['taxonPath'] = [];
+            $row['meaningPath'] = [];            
         }
         $data[] = $row;
     }
@@ -460,6 +477,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
           SELECT
             ttl.id,
             ttl.parent_id,
+            ttl.taxon_meaning_id,            
             t.taxon,
             0 AS level
           FROM taxa_taxon_lists ttl
@@ -473,6 +491,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
           SELECT
             p.id,
             p.parent_id,
+            p.taxon_meaning_id,
             t.taxon,
             parents.level + 1
           FROM taxa_taxon_lists p
@@ -484,7 +503,8 @@ class Taxontree_operation_Controller extends Indicia_Controller {
         )
         SELECT
           array_agg(id ORDER BY level DESC) AS path,
-          array_agg(taxon ORDER BY level DESC) AS taxon_path
+          array_agg(taxon ORDER BY level DESC) AS taxon_path,
+          array_agg(taxon_meaning_id ORDER BY level DESC) AS meaning_path
         FROM parents;
     ";
     $row = $db->query($sql)->current();
@@ -693,50 +713,94 @@ class Taxontree_operation_Controller extends Indicia_Controller {
  *   - verified: Verification status.
  *   - taxon: Accepted taxon name.
  */
-  public function fetchOccurrences($meaningId) {
-    $this->auto_render = FALSE;
-    $es = new RestApiElasticsearch('es-occurrences');
-    $query = (object) [
-      '_source' => [
-        'id',
-        'event.date_start',
-        'event.date_end',
-        'location.name',
-        'location.output_sref',
-        'identification.verification_status',
-        'taxon.accepted_name'
-      ],
-      'sort' => [
-        [
-          'event.date_start' => [
-            'order' => 'desc'
-          ]
-        ]
-      ],
-      'query' => (object) [
-        'term' => (object) [
-          'taxon.taxon_meaning_id' => (int) $meaningId
+public function fetchOccurrences($meaningId) {
+  $this->auto_render = FALSE;
+  header('Content-Type: application/json');
+
+  $esConfig = kohana::config('rest.elasticsearch');
+  $cfg = $esConfig['es-occurrences'];
+
+  $url = rtrim($cfg['url'], '/') . '/' . $cfg['index'] . '/_search';
+
+  $query = [
+    '_source' => [
+      'id',
+      'event.date_start',
+      'event.date_end',
+      'location.name',
+      'location.output_sref',
+      'identification.verification_status',
+      'taxon.accepted_name'
+    ],
+    'sort' => [
+      [
+        'event.date_start' => [
+          'order' => 'desc'
         ]
       ]
-    ];
-    header('Content-Type: application/json');
-      $data = json_decode(
-        $es->elasticRequest($query, 'json', TRUE),
-        TRUE
-      );
-      $results = [];
-      foreach ($data['hits']['hits'] as $hit) {
-        $source = $hit['_source'];
-        $results[] = [
-          'id' => $source['id'],
-          'date' => $source['event']['date_start'] ?? NULL,
-          'location' => $source['location']['name'] ?? '',
-          'gridref' => $source['location']['output_sref'] ?? '',
-          'verified' => $source['identification']['verification_status'] ?? '',
-          'taxon' => $source['taxon']['accepted_name'] ?? ''
-        ];
-      }
-      echo json_encode($results);  
+    ],
+    'query' => [
+      'term' => [
+        'taxon.taxon_meaning_id' => (int) $meaningId
+      ]
+    ]
+  ];
+
+  $curl = curl_init($url);
+
+  curl_setopt_array($curl, [
+    CURLOPT_RETURNTRANSFER => TRUE,
+    CURLOPT_POST => TRUE,
+    CURLOPT_POSTFIELDS => json_encode($query),
+    CURLOPT_HTTPHEADER => [
+      'Content-Type: application/json'
+    ],
+    CURLOPT_SSL_VERIFYPEER => FALSE, // remove if certificate is trusted
+    CURLOPT_SSL_VERIFYHOST => FALSE,
+  ]);
+
+  $response = curl_exec($curl);
+  $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+  $error = curl_error($curl);
+
+  curl_close($curl);
+
+  if ($error) {
+    kohana::log('error', 'ES cURL error: ' . $error);
+    echo json_encode([
+      'error' => $error
+    ]);
+    return;
   }
+
+  if ($httpCode !== 200) {
+    kohana::log('error', 'ES HTTP error ' . $httpCode);
+    kohana::log('error', $response);
+
+    echo json_encode([
+      'error' => "Elasticsearch returned HTTP $httpCode"
+    ]);
+    return;
+  }
+
+  $data = json_decode($response, TRUE);
+
+  $results = [];
+
+  foreach (($data['hits']['hits'] ?? []) as $hit) {
+    $source = $hit['_source'];
+
+    $results[] = [
+      'id' => $source['id'] ?? NULL,
+      'date' => $source['event']['date_start'] ?? NULL,
+      'location' => $source['location']['name'] ?? '',
+      'gridref' => $source['location']['output_sref'] ?? '',
+      'verified' => $source['identification']['verification_status'] ?? '',
+      'taxon' => $source['taxon']['accepted_name'] ?? ''
+    ];
+  }
+
+  return $results;
+}
 
 }

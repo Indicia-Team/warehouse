@@ -1269,8 +1269,8 @@ SQL;
 SELECT organism_key
 FROM uksi_operations
 WHERE (batch_processed_on<'$operation->batch_processed_on' OR (batch_processed_on='$operation->batch_processed_on' AND operation_priority<'$operation->operation_priority') OR sequence<$operation->sequence)
-AND lower(taxon_name)=lower($parentName)
-AND lower(operation)='new taxon'
+AND LOWER(taxon_name)=LOWER($parentName)
+AND LOWER(operation)='new taxon'
 ORDER BY batch_processed_on DESC, operation_priority DESC, sequence DESC
 LIMIT 1
 SQL;
@@ -1499,7 +1499,7 @@ SQL;
       $rank = $this->db->select('id')
         ->from('taxon_ranks')
         ->where('deleted', 'f')
-        ->where("lower(rank)='" . strtolower($operation->rank) . "'")
+        ->where("LOWER(rank)='" . strtolower($operation->rank) . "'")
         ->get()
         ->current();
 
@@ -1889,7 +1889,7 @@ SQL;
           JOIN $masterTable um
             ON um.input_taxon_version_key=t.search_code
           ". $this->defaultWhere() ."
-            AND lower(t.taxon)<>lower(um.recommended_taxon_name)
+            AND LOWER(t.taxon)<>LOWER(um.recommended_taxon_name)
           ";
 
           $result = $this->db->query($sql)->result_array(TRUE);
