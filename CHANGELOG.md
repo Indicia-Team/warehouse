@@ -4,6 +4,18 @@ Notable changes to the Indicia warehouse are documented here.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Version 9.28.0
+
+* Adds GET support to the REST API for retrieving media for a given location, sample or occurrence.
+* Fix Record Cleaner clearing occurrence identification difficulty when no difficulty warning
+  comment is generated, including for taxa with identification difficulty 1.
+* Change the default dimensions of the max stored image to 1500px width.
+* Adjusted help text shown when importing sample method.
+* Fixes to the provided Docker configuration.
+* Add import GUID field to standard download formats - see
+  https://github.com/BiologicalRecordsCentre/iRecord/issues/2080.
+* Work on a taxonomic tree browser for finding taxa on the warehouse.
+* Fixes to the UKSI incremental import.
 
 ## Version 9.27.0
 *2026-09-24*

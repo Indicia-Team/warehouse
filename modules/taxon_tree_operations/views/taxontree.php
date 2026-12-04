@@ -28,6 +28,12 @@ var taxon_list_id = <?php echo kohana::config('uksi_operations.taxon_list_id', F
   <div class="section" >
     <div class="row">
       <select id="taxon-list-select" class="form-control" ></select><br/><div id="taxon-list-info"></div>
+      <div class="checkbox" style="margin-top:10px;">
+        <label>
+          <input type="checkbox" id="allow-data-entry-only" checked >
+          Allow Data Entry Only
+        </label>
+      </div>      
     </div>
   </div>
 
