@@ -72,6 +72,13 @@ class RestApiElasticsearch {
    */
   private $pagingModeState;
 
+
+  private $valueRules = [
+    'occurrence.occurrence_remarks' => [
+      'preserveFormatting' => TRUE,
+    ],
+  ];
+
   /**
    * Templates for ES CSV output.
    *
@@ -729,6 +736,7 @@ class RestApiElasticsearch {
       }
       else {
         $value = $this->getRawEsFieldValue($docSource, $sourceField);
+        $value = $this->cleanValue($sourceField, $value);
         // Auto-implode any array data so valid inside a CSV row.
         if (is_array($value)) {
           $value = implode(';', $value);
@@ -736,6 +744,38 @@ class RestApiElasticsearch {
         $row[] = $value;
       }
     }
+  }
+
+
+  /**
+   * Cleans a field value of white spaces.
+   *
+   * @param string $field
+   *   fieldname to be cleaned, used as id to check rules array
+   * @param string $value
+   *   The value to be cleaned
+   */
+
+  private function cleanValue($field, $value) {
+
+    if (!is_string($value)) {
+      return $value;
+    }
+
+    $rules = $this->valueRules[$field] ?? [];
+
+    // Always trim.
+    $value = trim($value);
+
+    if (!($rules['preserveFormatting'] ?? FALSE)) {
+      $value = str_replace(
+        ["\r\n", "\r", "\n", "\t"],
+        ' ',
+        $value
+      );
+    }
+
+    return $value;
   }
 
   /**
