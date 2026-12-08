@@ -14,7 +14,7 @@
     <order_by>name</order_by>
   </order_bys>
   <columns>
-    <column name="name" display="Feed name" sql="name" in_count="true" />
+    <column name="name" display="Feed name" sql="replace(name, 'rest-autofeed-', '')" in_count="true" />
     <column name="update_delay" display="Tracking point / update delay"
       sql="case
         when value::json->0->>'last_tracking_date' is not null
