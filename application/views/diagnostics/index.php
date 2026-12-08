@@ -57,6 +57,7 @@ echo report_helper::report_grid([
   'id' => 'scheduled_tasks_report',
   'readAuth' => $readAuth,
   'dataSource' => 'library/system/scheduled_task_summary',
+  'class' => 'table table-striped',
 ]);
 ?>
 </div>
@@ -68,7 +69,8 @@ echo report_helper::report_grid([
 echo report_helper::report_grid([
   'id' => 'work_queue_report',
   'readAuth' => $readAuth,
-  'dataSource' => 'library/work_queue/summary'
+  'dataSource' => 'library/work_queue/summary',
+  'class' => 'table table-striped',
 ]);
 ?>
 </div>
@@ -84,6 +86,7 @@ echo report_helper::report_grid([
     'id' => 'autofeed_delay_report',
     'readAuth' => $readAuth,
     'dataSource' => 'rest_api/autofeed_delays',
+    'class' => 'table table-striped',
   ];
   $diagnosticRestAutofeeds = Kohana::config('indicia.diagnostic_rest_autofeeds', FALSE, FALSE);
   if (is_array($diagnosticRestAutofeeds) && count($diagnosticRestAutofeeds) > 0) {
@@ -106,6 +109,7 @@ echo report_helper::report_grid([
     'readAuth' => $readAuth,
     'dataSource' => 'library/request_log_entries/main_culprits',
     'itemsPerPage' => 5,
+    'class' => 'table table-striped',
   ]);
 endif;
 
