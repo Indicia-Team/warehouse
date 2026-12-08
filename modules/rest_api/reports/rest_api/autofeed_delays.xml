@@ -5,12 +5,22 @@
     from variables
     where name like 'rest-autofeed%'
   </query>
+  <params>
+    <param name="feed_names" display="Feed names" description="Optional comma separated list of autofeed variable names to include" datatype="text[]" default="">
+      <where>name in (#feed_names#)</where>
+    </param>
+  </params>
   <order_bys>
     <order_by>name</order_by>
   </order_bys>
   <columns>
     <column name="name" display="Feed name" sql="name" in_count="true" />
-    <column name="update_delay" display="Unprocessed update events"
-      sql="(select max(tracking) from cache_occurrences_functional) - (value::json->0->>'last_tracking_id')::integer" />
+    <column name="update_delay" display="Tracking point / update delay"
+      sql="case
+        when value::json->0->>'last_tracking_date' is not null
+        then value::json->0->>'last_tracking_date'
+        else ((select max(tracking) from cache_occurrences_functional) -
+          (value::json->0->>'last_tracking_id')::integer)::text
+      end" />
   </columns>
 </report>
