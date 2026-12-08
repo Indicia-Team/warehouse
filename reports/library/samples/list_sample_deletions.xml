@@ -22,6 +22,9 @@
     <param name="autofeed_tracking_date_from" datatype="date" default="" order_by="s.updated_on ASC">
       <where>s.updated_on >= '#autofeed_tracking_date_from#'</where>
     </param>
+    <param name="autofeed_tracking_date_id_from" datatype="integer" default="" order_by="s.id ASC">
+      <where>s.updated_on &gt; '#autofeed_tracking_date_from#' OR (s.updated_on = '#autofeed_tracking_date_from#' AND s.id &gt; #autofeed_tracking_date_id_from#)</where>
+    </param>
   </params>
   <columns>
     <column name="id" sql="s.id" datatype="integer" />

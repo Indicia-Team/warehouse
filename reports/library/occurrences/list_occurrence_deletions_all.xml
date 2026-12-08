@@ -21,6 +21,9 @@
     <param name="autofeed_tracking_date_from" datatype="date" default="" order_by="o.updated_on ASC">
       <where>o.updated_on >= '#autofeed_tracking_date_from#'</where>
     </param>
+    <param name="autofeed_tracking_date_id_from" datatype="integer" default="" order_by="o.id ASC">
+      <where>o.updated_on &gt; '#autofeed_tracking_date_from#' OR (o.updated_on = '#autofeed_tracking_date_from#' AND o.id &gt; #autofeed_tracking_date_id_from#)</where>
+    </param>
     <param name="zeros" display="Treat zero abundance records as deleted" datatype="boolean" default="0">
       <where value="0" operator="equal">o.deleted=true</where>
       <where value="1" operator="equal">(o.deleted=true OR o.zero_abundance=true)</where>

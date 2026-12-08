@@ -65,6 +65,37 @@ class ReportEngineParameterTest extends TestCase {
     $this->assertStringContainsString("(record_date >= '2026-05-04'::date)", $sql);
   }
 
+  public function testDateCursorCanContinueWithinTimestampBoundary() {
+    $sql = $this->mergeQuery(
+      'SELECT * FROM records WHERE TRUE #filters#',
+      [
+        'autofeed_tracking_date_from' => '04/05/2026',
+        'autofeed_tracking_date_id_from' => '42',
+      ],
+      [
+        'autofeed_tracking_date_from' => [
+          'datatype' => 'date',
+          'wheres' => [['sql' => "record_updated >= '#autofeed_tracking_date_from#'"]],
+        ],
+        'autofeed_tracking_date_id_from' => [
+          'datatype' => 'integer',
+          'wheres' => [[
+            'sql' => "record_updated > '#autofeed_tracking_date_from#' OR " .
+              "(record_updated = '#autofeed_tracking_date_from#' AND record_id > #autofeed_tracking_date_id_from#)",
+          ]],
+        ],
+      ]
+    );
+    $this->assertStringContainsString(
+      "AND (record_updated >= '2026-05-04')",
+      $sql
+    );
+    $this->assertStringContainsString(
+      "AND (record_updated > '2026-05-04' OR (record_updated = '2026-05-04' AND record_id > 42))",
+      $sql
+    );
+  }
+
   public function testConditionalNumericWhereUsesEmptyValue() {
     $sql = $this->mergeQuery(
       'SELECT * FROM records WHERE TRUE #filters#',
