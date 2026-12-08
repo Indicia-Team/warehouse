@@ -175,3 +175,11 @@ $config['master_list_id'] = 0;
  */
 //$config['preferred_taxon_rank_from'] = 290;
 //$config['preferred_taxon_rank_to'] = 304;
+
+/**
+ * Optional restriction on the rest-autofeeds to include in the diagnostics page
+ * report on autofeed delays.
+ */
+/*$config['diagnostic_rest_autofeeds'] = [
+  // List of feed project IDs here.
+];*/
