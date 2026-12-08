@@ -2323,6 +2323,9 @@ class Rest_Controller extends Controller {
         if (isset($afSettings['last_tracking_date'])) {
           $params['autofeed_tracking_date_from'] = $afSettings['last_tracking_date'];
         }
+        if (isset($afSettings['last_tracking_date_id'])) {
+          $params['autofeed_tracking_date_id_from'] = $afSettings['last_tracking_date_id'];
+        }
         $params['orderby'] = 'tracking';
       }
     }
