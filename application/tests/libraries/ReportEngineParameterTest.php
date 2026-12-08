@@ -122,6 +122,29 @@ class ReportEngineParameterTest extends TestCase {
     $this->assertMatchesRegularExpression('/AND \(\(record_id = 12\) OR \(record_id =\s+34\)\)/', $sql);
   }
 
+  public function testTextListSubstitutesQuotedValues() {
+    $db = new class {
+
+      public function escape_str($value) {
+        return str_replace("'", "''", $value);
+      }
+
+    };
+    $sql = $this->mergeQuery(
+      'SELECT * FROM variables WHERE TRUE #filters#',
+      ['feed_names' => 'rest-autofeed-one,rest-autofeed-two'],
+      ['feed_names' => [
+        'datatype' => 'text[]',
+        'wheres' => [['sql' => 'name IN (#feed_names#)']],
+      ]],
+      $db
+    );
+    $this->assertStringContainsString(
+      "AND (name IN ('rest-autofeed-one','rest-autofeed-two'))",
+      $sql
+    );
+  }
+
   public function testIdListsInWhereAndWholeClauseTokens() {
     $sql = $this->mergeQuery(
       'SELECT * FROM records WHERE TRUE #excluded# #filters#',

@@ -77,14 +77,23 @@ echo report_helper::report_grid([
 
 <?php if ($restApiEnabled) : ?>
   <h3>REST API data feed delays</h3>
-  <div class="alert alert-info">The following table shows the number of update tasks behind that REST API feeds are,
-  e.g. into Elasticsearch. Note that not all these feeds may be currently enabled.</div>
+  <div class="alert alert-info">The following table shows the tracking point or number of update tasks behind REST API
+  feeds, e.g. into Elasticsearch. Note that not all these feeds may be currently enabled.</div>
   <?php
-  echo report_helper::report_grid([
+  $autofeedReportOptions = [
     'id' => 'autofeed_delay_report',
     'readAuth' => $readAuth,
     'dataSource' => 'rest_api/autofeed_delays',
-  ]);
+  ];
+  $diagnosticRestAutofeeds = Kohana::config('indicia.diagnostic_rest_autofeeds', FALSE, FALSE);
+  if (is_array($diagnosticRestAutofeeds) && count($diagnosticRestAutofeeds) > 0) {
+    $autofeedReportOptions['extraParams'] = [
+      'feed_names' => implode(',', array_map(function ($feed) {
+        return 'rest-autofeed-' . $feed;
+      }, $diagnosticRestAutofeeds)),
+    ];
+  }
+  echo report_helper::report_grid($autofeedReportOptions);
   ?>
 <?php endif; ?>
 
