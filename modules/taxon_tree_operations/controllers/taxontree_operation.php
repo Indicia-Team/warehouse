@@ -348,13 +348,19 @@ class Taxontree_operation_Controller extends Indicia_Controller {
         $meaningPath = [];
     }
     $data = [];
+
     foreach ($rows as $row) {
       $row = (array) $row;
     // L - Latin S - Synonym V - vernacular  O - other C - Code A - Abbreviation
       $row['deprecated'] =
         $row['name_deprecated'] ||
         $row['organism_deprecated'];
-        $row['attributes'] = $this->getAttributes($row['id']);
+        if ($row['id'] ) {
+          $row['attributes'] = $this->getAttributes($row['id']);
+        } else {
+        $row['attributes'] = [];
+        }
+
       $data[] = $row;
     }
     header('Content-Type: application/json');
@@ -697,13 +703,13 @@ class Taxontree_operation_Controller extends Indicia_Controller {
   /**
    *  Gets the attributes for the name
    */
-  private function getAttributes($taxonMeaningId) {
+  private function getAttributes($id) {
     $db = Database::instance();
     $sql = "
        SELECT ttla.caption, ttla.data_type, ttla.description
        FROM taxa_taxon_list_attribute_values ttlav
        JOIN taxa_taxon_list_attributes ttla on ttla.id = ttlav.taxa_taxon_list_attribute_id
-       WHERE ttlav.taxa_taxon_list_id = $taxonmeaningId
+       WHERE ttlav.taxa_taxon_list_id = $id
     ";
     $rows = $db->query($sql);
     $data = [];
