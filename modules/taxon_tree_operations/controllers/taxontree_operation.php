@@ -334,7 +334,6 @@ class Taxontree_operation_Controller extends Indicia_Controller {
 
     $groups = $this->getGroups($taxonMeaningId);
     $designations = $this->getDesignations($taxonMeaningId); 
-    $attributes = $this->getAttributes($taxonMeaningId);
     $parentRow=$this->getParents(
           $taxonMeaningId,
           $taxonListId
@@ -354,7 +353,8 @@ class Taxontree_operation_Controller extends Indicia_Controller {
     // L - Latin S - Synonym V - vernacular  O - other C - Code A - Abbreviation
       $row['deprecated'] =
         $row['name_deprecated'] ||
-        $row['organism_deprecated'];       
+        $row['organism_deprecated'];
+        $row['attributes'] = $this->getAttributes($row['id']);
       $data[] = $row;
     }
     header('Content-Type: application/json');
@@ -367,7 +367,6 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       'max_date' => $occurrenceStats['max_date'],         
       'groups' => (array) $groups,
       'designations' => (array) $designations,
-      'attributes' => (array) $attributes, 
       'names' => (array) $data,
       'path' => $path,
       'taxon_path' => $taxonPath,
