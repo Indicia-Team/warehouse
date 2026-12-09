@@ -355,6 +355,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       $row['deprecated'] =
         $row['name_deprecated'] ||
         $row['organism_deprecated'];
+        $row['rows'] = $rows;
         if ($row['id'] ) {
           $row['attributes'] = $this->getAttributes($row['id']);
         } else {
