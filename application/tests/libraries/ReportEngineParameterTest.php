@@ -65,6 +65,37 @@ class ReportEngineParameterTest extends TestCase {
     $this->assertStringContainsString("(record_date >= '2026-05-04'::date)", $sql);
   }
 
+  public function testDateCursorCanContinueWithinTimestampBoundary() {
+    $sql = $this->mergeQuery(
+      'SELECT * FROM records WHERE TRUE #filters#',
+      [
+        'autofeed_tracking_date_from' => '04/05/2026',
+        'autofeed_tracking_date_id_from' => '42',
+      ],
+      [
+        'autofeed_tracking_date_from' => [
+          'datatype' => 'date',
+          'wheres' => [['sql' => "record_updated >= '#autofeed_tracking_date_from#'"]],
+        ],
+        'autofeed_tracking_date_id_from' => [
+          'datatype' => 'integer',
+          'wheres' => [[
+            'sql' => "record_updated > '#autofeed_tracking_date_from#' OR " .
+              "(record_updated = '#autofeed_tracking_date_from#' AND record_id > #autofeed_tracking_date_id_from#)",
+          ]],
+        ],
+      ]
+    );
+    $this->assertStringContainsString(
+      "AND (record_updated >= '2026-05-04')",
+      $sql
+    );
+    $this->assertStringContainsString(
+      "AND (record_updated > '2026-05-04' OR (record_updated = '2026-05-04' AND record_id > 42))",
+      $sql
+    );
+  }
+
   public function testConditionalNumericWhereUsesEmptyValue() {
     $sql = $this->mergeQuery(
       'SELECT * FROM records WHERE TRUE #filters#',
@@ -89,6 +120,29 @@ class ReportEngineParameterTest extends TestCase {
       ]]
     );
     $this->assertMatchesRegularExpression('/AND \(\(record_id = 12\) OR \(record_id =\s+34\)\)/', $sql);
+  }
+
+  public function testTextListSubstitutesQuotedValues() {
+    $db = new class {
+
+      public function escape_str($value) {
+        return str_replace("'", "''", $value);
+      }
+
+    };
+    $sql = $this->mergeQuery(
+      'SELECT * FROM variables WHERE TRUE #filters#',
+      ['feed_names' => 'rest-autofeed-one,rest-autofeed-two'],
+      ['feed_names' => [
+        'datatype' => 'text[]',
+        'wheres' => [['sql' => 'name IN (#feed_names#)']],
+      ]],
+      $db
+    );
+    $this->assertStringContainsString(
+      "AND (name IN ('rest-autofeed-one','rest-autofeed-two'))",
+      $sql
+    );
   }
 
   public function testIdListsInWhereAndWholeClauseTokens() {

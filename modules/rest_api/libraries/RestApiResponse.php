@@ -780,6 +780,7 @@ ROW;
           }
           if (!$lastTrackingDate) {
             unset($afSettings['last_tracking_date']);
+            unset($afSettings['last_tracking_date_id']);
           }
         }
         if ($afSettings['mode'] === 'initialLoad' && isset($lastId) && $dbObject->count() >= AUTOFEED_DEFAULT_PAGE_SIZE) {
@@ -800,8 +801,11 @@ ROW;
             $afSettings['last_tracking_id'] = $lastTrackingId;
           }
           elseif ($lastTrackingDate) {
-            // Or same principle for date tracking mode.
+            // Or same principle for date tracking mode. Store the ID too, so
+            // pages can continue through records sharing the same timestamp.
+            unset($afSettings['last_tracking_id']);
             $afSettings['last_tracking_date'] = $lastTrackingDate;
+            $afSettings['last_tracking_date_id'] = $lastId;
           }
         }
         // Do not set the tracking variable if we have exceeded a time limit
