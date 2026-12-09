@@ -334,6 +334,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
 
     $groups = $this->getGroups($taxonMeaningId);
     $designations = $this->getDesignations($taxonMeaningId); 
+    $attributes = $this->getAttributes($taxonMeaningId);
     $parentRow=$this->getParents(
           $taxonMeaningId,
           $taxonListId
@@ -357,6 +358,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       $data[] = $row;
     }
     header('Content-Type: application/json');
+
     echo json_encode([
       'taxon_list_id' => (int) $taxonListId,
       'taxon_meaning_id' => (int) $taxonMeaningId,
@@ -365,10 +367,11 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       'max_date' => $occurrenceStats['max_date'],         
       'groups' => (array) $groups,
       'designations' => (array) $designations,
+      'attributes' => (array) $attributes, 
       'names' => (array) $data,
       'path' => $path,
       'taxon_path' => $taxonPath,
-      'meaning_path' => $meaningPath
+      'meaning_path' => $meaningPath      
     ]);
   }
 
@@ -690,6 +693,26 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       $data[] = (array) $row;
     }
     return $data;
+  }
+
+  /**
+   *  Gets the attributes for the name
+   */
+  private function getAttributes($taxonMeaningId) {
+    $db = Database::instance();
+    $sql = "
+       SELECT ttla.caption, ttla.data_type, ttla.description
+       FROM taxa_taxon_list_attribute_values ttlav
+       JOIN taxa_taxon_list_attributes ttla on ttla.id = ttlav.taxa_taxon_list_attribute_id
+       WHERE ttlav.taxa_taxon_list_id = $taxonmeaningId
+    ";
+    $rows = $db->query($sql);
+    $data = [];
+    foreach ($rows as $row) {
+      $data[] = (array)$row;
+    }
+    return $data;
+
   }
 
  /**
