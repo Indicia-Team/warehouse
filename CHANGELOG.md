@@ -5,6 +5,7 @@ Notable changes to the Indicia warehouse are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Version 9.28.0
+*2026-12-04*
 
 * Adds GET support to the REST API for retrieving media for a given location, sample or occurrence.
 * Fix Record Cleaner clearing occurrence identification difficulty when no difficulty warning
