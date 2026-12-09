@@ -355,11 +355,11 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       $row['deprecated'] =
         $row['name_deprecated'] ||
         $row['organism_deprecated'];
-        $row['rows'] = $rows;
+        $row['id'] = $row['id'];
         if ($row['id'] ) {
           $row['attributes'] = $this->getAttributes($row['id']);
         } else {
-        $row['attributes'] = [];
+          $row['attributes'] = [];
         }
 
       $data[] = $row;
@@ -377,7 +377,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       'names' => (array) $data,
       'path' => $path,
       'taxon_path' => $taxonPath,
-      'meaning_path' => $meaningPath      
+      'meaning_path' => $meaningPath   
     ]);
   }
 
@@ -546,6 +546,7 @@ class Taxontree_operation_Controller extends Indicia_Controller {
       SELECT
         t.id,
         t.taxon,
+        t.attribute,
         t.authority,
         t.search_code,
         t.external_key,
@@ -707,10 +708,28 @@ class Taxontree_operation_Controller extends Indicia_Controller {
   private function getAttributes($id) {
     $db = Database::instance();
     $sql = "
-       SELECT ttla.caption, ttla.data_type, ttla.description
-       FROM taxa_taxon_list_attribute_values ttlav
-       JOIN taxa_taxon_list_attributes ttla on ttla.id = ttlav.taxa_taxon_list_attribute_id
-       WHERE ttlav.taxa_taxon_list_id = $id
+        SELECT
+          ttla.caption,
+          ttla.data_type,
+          ttla.description,
+          CASE
+            WHEN ttla.data_type = 'L' THEN t.term
+            WHEN ttla.data_type = 'I' THEN ttlav.int_value::text
+            WHEN ttla.data_type = 'F' THEN ttlav.float_value::text
+            WHEN ttla.data_type = 'T' THEN ttlav.text_value
+            WHEN ttla.data_type = 'D' THEN ttlav.date_start_value::text
+            ELSE NULL
+          END AS value
+        FROM taxa_taxon_list_attribute_values ttlav
+        JOIN taxa_taxon_list_attributes ttla
+          ON ttla.id = ttlav.taxa_taxon_list_attribute_id
+        LEFT JOIN termlists_terms tlt
+          ON ttla.data_type = 'L'
+        AND tlt.id = ttlav.int_value
+        LEFT JOIN terms t
+          ON t.id = tlt.term_id
+        WHERE ttlav.taxa_taxon_list_id = $id
+        ORDER BY ttla.caption;
     ";
     $rows = $db->query($sql);
     $data = [];
