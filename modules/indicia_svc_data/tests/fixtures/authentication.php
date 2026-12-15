@@ -448,6 +448,7 @@ $result = [
   'expiries' => [],
   'replay' => $replay,
   'effects' => !empty($scenario['utility_action']) ? Utility_Action_Database::$effects : NULL,
+  'write_steps' => !empty($scenario['utility_action']) ? Utility_Action_Database::$writeSteps : NULL,
 ];
 foreach ($seed->exists(str_repeat('a', 40)) as $path) {
   $result['expiries'][] = (int) substr($path, strrpos($path, '~') + 1);

@@ -341,6 +341,84 @@ class Controllers_Services_Nonce_Lifecycle_Test extends TestCase {
   }
 
   /**
+   * Refresh small redeterminations and queue larger ones after saving comments.
+   *
+   * @dataProvider redetBatchSizes
+   */
+  public function testRedetRefreshRunsAfterComments(int $size, bool $queued): void {
+    $ids = range(1, $size);
+    $result = $this->runRedet($ids);
+
+    $this->assertSame('OK', $result['output']);
+    $this->assertSame(array_merge(
+      ['START TRANSACTION;', 'update occurrence'],
+      array_fill(0, $size, 'insert comment'),
+      [[$queued ? 'task_cache_builder_update' : 'refresh occurrences', $ids], 'COMMIT;']
+    ), $result['write_steps']);
+  }
+
+  public static function redetBatchSizes(): array {
+    return [[20, FALSE], [21, TRUE]];
+  }
+
+  /**
+   * A failed immediate refresh must not commit the redetermination or comment.
+   */
+  public function testFailedRedetRefreshRollsBack(): void {
+    $result = $this->runRedet([1], TRUE);
+
+    $this->assertNotSame('OK', $result['output']);
+    $this->assertSame([
+      'START TRANSACTION;', 'update occurrence', 'insert comment', ['refresh occurrences', [1]], 'ROLLBACK;',
+    ], $result['write_steps']);
+  }
+
+  private function runRedet(array $ids, bool $fail = FALSE): array {
+    $nonce = str_repeat('a', 40);
+    return $this->runScenario([
+      'utility_action' => 'list_redet',
+      'fail_redet_refresh' => $fail,
+      'post' => [
+        'nonce' => $nonce,
+        'auth_token' => sha1("$nonce:password:2") . ':2',
+        'occurrence:ids' => implode(',', $ids),
+        'occurrence:taxa_taxon_list_id' => '1',
+        'occurrence:determiner_id' => 2,
+        'occurrence_comment:comment' => 'Updated identification.',
+      ],
+    ]);
+  }
+
+  /**
+   * Commit the direct verification updates and comment together or roll back.
+   *
+   * @dataProvider verificationCommentOutcomes
+   */
+  public function testVerificationCommentIsAtomic(bool $fail, string $transactionEnd): void {
+    $nonce = str_repeat('a', 40);
+    $result = $this->runScenario([
+      'utility_action' => 'list_verify',
+      'fail_occurrence_comment' => $fail,
+      'post' => [
+        'nonce' => $nonce,
+        'auth_token' => sha1("$nonce:password:2") . ':2',
+        'occurrence:ids' => '1',
+        'occurrence:record_status' => 'V',
+        'occurrence_comment:comment' => 'Identification confirmed.',
+      ],
+    ]);
+
+    $this->assertSame(!$fail, $result['output'] === 'OK');
+    $this->assertSame([
+      'START TRANSACTION;', 'update occurrence', 'insert comment', $transactionEnd,
+    ], $result['write_steps']);
+  }
+
+  public static function verificationCommentOutcomes(): array {
+    return [[FALSE, 'COMMIT;'], [TRUE, 'ROLLBACK;']];
+  }
+
+  /**
    * Verification and multi-step rule imports may explicitly retain credentials.
    *
    * @param string $action
