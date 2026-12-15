@@ -26,6 +26,8 @@
  */
 class Data_utils_Controller extends Data_Service_Base_Controller {
 
+  private const IMMEDIATE_REDET_CACHE_LIMIT = 20;
+
   /**
    * Check a whole batch against website-level verification sharing.
    *
@@ -354,6 +356,8 @@ class Data_utils_Controller extends Data_Service_Base_Controller {
   /**
    * Internal method which provides the code for single or list verification.
    *
+   * Saves the verification, direct cache updates and comments atomically.
+   *
    * @param array $ids
    *   Array of IDs.
    */
@@ -368,6 +372,7 @@ class Data_utils_Controller extends Data_Service_Base_Controller {
       echo 'occurrence:record_decision_source invalid';
     }
     else {
+      $transactionStarted = FALSE;
       try {
         $tm = microtime(TRUE);
         $db = new Database();
@@ -385,6 +390,8 @@ class Data_utils_Controller extends Data_Service_Base_Controller {
           empty($_POST['occurrence:record_substatus']) ? NULL : $_POST['occurrence:record_substatus'],
           empty($_POST['occurrence:record_decision_source']) ? 'H' : $_POST['occurrence:record_decision_source']
         );
+        $db->query('START TRANSACTION;');
+        $transactionStarted = TRUE;
         // Give the workflow module a chance to rewind or update the values
         // before updating.
         data_utils::applyWorkflowToOccurrenceVerificationUpdates($db, $this->website_id, $this->user_id, $ids, $updates);
@@ -404,13 +411,18 @@ class Data_utils_Controller extends Data_Service_Base_Controller {
             ]);
           }
         }
+        $db->query('COMMIT;');
+        $transactionStarted = FALSE;
         $this->delete_nonce();
         echo 'OK';
         if (class_exists('request_logging')) {
           request_logging::log('a', 'data', NULL, 'array_verify', $this->website_id, $this->user_id, $tm, $db, NULL, $ids);
         }
       }
-      catch (Exception $e) {
+      catch (Throwable $e) {
+        if ($transactionStarted) {
+          $db->query('ROLLBACK;');
+        }
         error_logger::log_error('Exception during single record verify', $e);
         $this->handle_error($e);
         if (class_exists('request_logging')) {
@@ -554,7 +566,8 @@ SQL;
    * * user_id (the verifier)
    * * occurrence_comment:comment (optional comment).
    * This is provided as a more optimised alternative to using the normal data
-   * services calls.
+   * services calls. Requests of up to 20 records refresh the cache before
+   * returning; larger requests queue the refresh.
    */
   public function list_redet() {
     if (empty($_POST['occurrence:ids'])) {
@@ -580,6 +593,7 @@ SQL;
       echo 'occurrence:taxa_taxon_list_id not supplied or invalid';
     }
     else {
+      $transactionStarted = FALSE;
       try {
         $tm = microtime(TRUE);
         $db = new Database();
@@ -592,20 +606,14 @@ SQL;
           $this->user_id,
           $determinerPersonId,
         );
+        $db->query('START TRANSACTION;');
+        $transactionStarted = TRUE;
         $this->redeterminationDbProcessing($db, $ids, $this->user_id, $determinerPersonId);
         // Give the workflow module a chance to rewind or update the values
         // before updating.
         data_utils::applyWorkflowToOccurrenceVerificationUpdates($db, $this->website_id, $this->user_id, $ids, $updates);
-        $q = new WorkQueue();
-        foreach ($ids as $id) {
-          $q->enqueue($db, [
-            'task' => 'task_cache_builder_update',
-            'entity' => 'occurrence',
-            'record_id' => $id,
-            'cost_estimate' => 50,
-            'priority' => 1,
-          ]);
-          if (!empty($_POST['occurrence_comment:comment'])) {
+        if (!empty($_POST['occurrence_comment:comment'])) {
+          foreach ($ids as $id) {
             $db->insert('occurrence_comments', [
               'occurrence_id' => $id,
               'comment' => $this->applyVerificationTemplateReplacements($db, $_POST['occurrence_comment:comment'], $id, 'DT'),
@@ -617,13 +625,29 @@ SQL;
             ]);
           }
         }
+        if (count($ids) <= self::IMMEDIATE_REDET_CACHE_LIMIT) {
+          cache_builder::refreshOccurrences($db, $ids);
+        }
+        else {
+          (new WorkQueue())->enqueueList($db, $ids, [
+            'task' => 'task_cache_builder_update',
+            'entity' => 'occurrence',
+            'cost_estimate' => 50,
+            'priority' => 1,
+          ]);
+        }
+        $db->query('COMMIT;');
+        $transactionStarted = FALSE;
         $this->delete_nonce();
         echo 'OK';
         if (class_exists('request_logging')) {
           request_logging::log('a', 'data', NULL, 'array_redet', $this->website_id, $this->user_id, $tm, $db, NULL, json_encode($ids));
         }
       }
-      catch (Exception $e) {
+      catch (Throwable $e) {
+        if ($transactionStarted) {
+          $db->query('ROLLBACK;');
+        }
         error_logger::log_error('Exception during redet', $e);
         $this->handle_error($e);
         if (class_exists('request_logging')) {
