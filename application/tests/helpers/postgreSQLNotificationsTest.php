@@ -83,6 +83,35 @@ class PostgreSQLNotificationsTest extends TestCase {
     }
   }
 
+  public function testRetrySelectsOnlyRecipientsWithoutAnExistingNotification() {
+    $db = new Database();
+    $db->query('BEGIN');
+    try {
+      $this->createNotificationFixture($db);
+      $db->query(<<<'SQL'
+        WITH comments (id, created_by_id, comment, created_on) AS (VALUES
+          (11, 3, 'First previous comment', TIMESTAMP '2020-01-01 09:00:00'),
+          (12, 4, 'Second previous comment', TIMESTAMP '2020-01-01 10:00:00'),
+          (13, 2, 'Reply to both commenters', TIMESTAMP '2020-01-02 09:00:00')
+        )
+        INSERT INTO occurrence_comments (id, occurrence_id, created_by_id, comment, created_on)
+        SELECT id, 1, created_by_id, comment, created_on FROM comments;
+
+        INSERT INTO notifications (id, linked_id, user_id, source_type, source_detail)
+        VALUES (1, 1, 3, 'C', 'oc_id:13');
+      SQL);
+      $notifications = [];
+      foreach (postgreSQL::selectVerificationAndCommentNotifications('2020-01-02', '2020-01-03', $db) as $row) {
+        $notifications[] = "$row->notify_user_id:$row->source_type:$row->source_detail";
+      }
+
+      $this->assertSame(['4:C:oc_id:13'], $notifications);
+    }
+    finally {
+      $db->query('ROLLBACK');
+    }
+  }
+
   private function createNotificationFixture(Database $db): void {
     $db->query(<<<'SQL'
       CREATE TEMP TABLE cache_occurrences_functional AS
@@ -117,7 +146,7 @@ class PostgreSQLNotificationsTest extends TestCase {
       CREATE TEMP TABLE people AS
       SELECT id, 'Test' AS first_name, username AS surname FROM users;
 
-      CREATE TEMP TABLE notifications (id integer, linked_id integer, source_type text, source_detail text);
+      CREATE TEMP TABLE notifications (id integer, linked_id integer, user_id integer, source_type text, source_detail text);
     SQL);
   }
 
