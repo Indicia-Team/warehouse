@@ -123,7 +123,7 @@ union
 
 -- verifications (human only, no longer notify on automated verification)
 select distinct 'V', co.id, co.created_by_id as notify_user_id, cttl.taxon, cttl.language_iso, cttl.preferred_taxon, cttl.default_common_name, co.date_start, co.date_end, co.date_type, snf.public_entered_sref,
-        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by, co.record_status, co.record_substatus, co.updated_on, oc.created_by_id as occurrence_comment_created_by_id,
+        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by, oc.record_status, oc.record_substatus, co.updated_on, oc.created_by_id as occurrence_comment_created_by_id,
         'oc_id:' || oc.id::varchar as source_detail, 't' as record_owner
 from cache_occurrences_functional co
 join cache_samples_nonfunctional snf on snf.id=co.sample_id
@@ -156,7 +156,10 @@ union
 
 -- a record you commented on then verified or a comment on a record you've previously commented on
 select distinct 'C' as source_type, co.id, ocprev.created_by_id as notify_user_id, cttl.taxon, cttl.language_iso, cttl.preferred_taxon, cttl.default_common_name, co.date_start, co.date_end, co.date_type, snf.public_entered_sref,
-        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by, co.record_status, co.record_substatus, co.updated_on as updated_on, oc.created_by_id as occurrence_comment_created_by_id,
+        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by,
+        coalesce(oc.record_status, co.record_status),
+        case when oc.record_status is not null then oc.record_substatus else co.record_substatus end,
+        co.updated_on as updated_on, oc.created_by_id as occurrence_comment_created_by_id,
         'oc_id:' || oc.id::varchar as source_detail, 'f' as record_owner
 from cache_occurrences_functional co
 join cache_samples_nonfunctional snf on snf.id=co.sample_id

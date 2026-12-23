@@ -112,6 +112,46 @@ class PostgreSQLNotificationsTest extends TestCase {
     }
   }
 
+  public function testVerificationNotificationsUseTheDecisionFromEachComment() {
+    $db = new Database();
+    $db->query('BEGIN');
+    try {
+      $this->createNotificationFixture($db);
+      $db->query(<<<'SQL'
+        UPDATE cache_occurrences_functional
+        SET verified_on='2020-01-02 12:00:00', record_status='R', record_substatus=2
+        WHERE id=1;
+
+        INSERT INTO occurrence_comments (id, occurrence_id, created_by_id, comment, created_on,
+          record_status, record_substatus)
+        VALUES
+          (11, 1, 3, 'Previous comment', '2020-01-01 09:00:00', NULL, NULL),
+          (12, 1, 4, 'Published decision', '2020-01-02 09:00:00', 'V', 1),
+          (13, 1, 4, 'Decision without a substatus', '2020-01-02 10:00:00', 'V', NULL),
+          (14, 1, 4, 'Revised decision', '2020-01-02 12:00:00', 'R', 2),
+          (15, 1, 4, 'Follow-up comment', '2020-01-02 13:00:00', NULL, NULL);
+      SQL);
+      $decisions = [];
+      foreach (postgreSQL::selectVerificationAndCommentNotifications('2020-01-02', '2020-01-03', $db) as $row) {
+        $decisions["$row->notify_user_id:$row->source_detail"] = [$row->record_status, $row->record_substatus];
+      }
+
+      ksort($decisions);
+      $this->assertSame([
+        '2:oc_id:12' => ['V', '1'],
+        '2:oc_id:13' => ['V', NULL],
+        '2:oc_id:14' => ['R', '2'],
+        '3:oc_id:12' => ['V', '1'],
+        '3:oc_id:13' => ['V', NULL],
+        '3:oc_id:14' => ['R', '2'],
+        '3:oc_id:15' => ['R', '2'],
+      ], $decisions);
+    }
+    finally {
+      $db->query('ROLLBACK');
+    }
+  }
+
   private function createNotificationFixture(Database $db): void {
     $db->query(<<<'SQL'
       CREATE TEMP TABLE cache_occurrences_functional AS
@@ -134,7 +174,7 @@ class PostgreSQLNotificationsTest extends TestCase {
 
       CREATE TEMP TABLE occurrence_comments (
         id integer, occurrence_id integer, created_by_id integer, comment text, created_on timestamp,
-        record_status text, query boolean DEFAULT false, confidential boolean DEFAULT false,
+        record_status text, record_substatus integer, query boolean DEFAULT false, confidential boolean DEFAULT false,
         deleted boolean DEFAULT false, auto_generated boolean DEFAULT false, generated_by text,
         generated_by_subtype text, redet_taxa_taxon_list_id integer
       );
