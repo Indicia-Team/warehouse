@@ -67,9 +67,9 @@ class postgreSQL {
    * Runs a query to select the notification data to generate for verification
    * and comment status updates since the last run date. This allows recorders
    * to be notified of verification actions and/or comments on their records.
-   * Excludes confidential records but not sensitive records, though verifiers
-   * who verify or query a confidential record will be notified on
-   * subsequent comments.
+   * Excludes confidential records but not sensitive records. Verifiers who
+   * verify or query a confidential record can still receive notifications
+   * about subsequent non-confidential comments.
    */
   public static function selectVerificationAndCommentNotifications($lastRunDate, $maxTime, $db) {
     // Note this query excludes user 1 from the notifications (admin user) as
@@ -162,11 +162,12 @@ join cache_samples_nonfunctional snf on snf.id=co.sample_id
 join cache_taxa_taxon_lists cttl on cttl.id=co.taxa_taxon_list_id
 join occurrence_comments ocprev on ocprev.occurrence_id=co.id and ocprev.deleted=false and ocprev.created_by_id<>co.created_by_id and ocprev.created_by_id<>1
 join occurrence_comments oc on oc.occurrence_id=co.id and oc.deleted=false and  oc.created_on between $lastRunDate and $maxTime
+  and oc.confidential=false
   and oc.created_by_id<>ocprev.created_by_id and oc.id>ocprev.id
 where co.created_by_id<>1 and oc.created_by_id<>1
 and co.training=false
--- if not the verifier, then confidential records remain hidden
-and (ocprev.record_status is not null or ocprev.query='t' or (co.confidential=false and oc.confidential=false))
+-- only past verifiers or queriers can receive notifications about confidential records
+and (ocprev.record_status is not null or ocprev.query='t' or co.confidential=false)
 -- only notify if not the commenter or record owner
 and ocprev.created_by_id<>oc.created_by_id and ocprev.created_by_id<>co.created_by_id;
 
