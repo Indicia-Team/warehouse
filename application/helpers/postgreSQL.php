@@ -147,6 +147,7 @@ join cache_taxa_taxon_lists cttl on cttl.id=co.taxa_taxon_list_id
 join occurrence_comments oc on oc.occurrence_id=co.id and oc.deleted=false and  oc.created_on between $lastRunDate and $maxTime
   and oc.record_status is null and oc.auto_generated=false and oc.confidential=false
 left join occurrence_comments oc2 on oc2.occurrence_id=co.id and oc2.deleted=false and oc2.created_on between $lastRunDate and $maxTime
+  and oc2.created_by_id=oc.created_by_id
   and oc2.record_status is not null and oc2.auto_generated=false
 where co.created_by_id<>1 and co.created_by_id<>oc.created_by_id and co.confidential=false
 and co.training=false
