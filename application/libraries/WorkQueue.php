@@ -88,15 +88,54 @@ class WorkQueue {
     $setFieldList = implode(', ', array_keys($fields));
     $setValueList = implode(', ', $setValues);
     $sql = <<<SQL
-INSERT INTO work_queue ($setFieldList)
-SELECT $setValueList
-WHERE NOT EXISTS(
-  SELECT 1 FROM work_queue WHERE $existsCheckSql
-)
-SQL;
+      INSERT INTO work_queue ($setFieldList)
+      SELECT $setValueList
+      WHERE NOT EXISTS(
+        SELECT 1 FROM work_queue WHERE $existsCheckSql
+      )
+    SQL;
     // Avoid any kohana overhead when running the query and prevent out query
     // result 'damaging' things as this is in postSubmit.
     $db->justRunQuery($sql);
+  }
+
+  /**
+   * Queue one task per record in a single statement.
+   *
+   * Matching unclaimed tasks are reused at the higher priority and lower
+   * estimated cost. Claimed tasks are left intact and get a follow-up task.
+   *
+   * @param object $db
+   *   Database connection object.
+   * @param array $recordIds
+   *   Record IDs to queue. An empty list queues nothing.
+   * @param array $fields
+   *   Common task, entity, cost_estimate, priority and optional params, as
+   *   accepted by enqueue().
+   */
+  public function enqueueList($db, array $recordIds, array $fields) {
+    if (!$recordIds) {
+      return;
+    }
+    $placeholders = implode(',', array_fill(0, count($recordIds), '?'));
+    // Lock reused tasks until the caller's transaction commits. A claimed
+    // task may already have read the data that the caller is changing.
+    $db->query(<<<SQL
+      INSERT INTO work_queue (task, entity, record_id, cost_estimate, priority, params, created_on)
+      SELECT ?, ?, id, ?, ?, ?, now()
+      FROM (SELECT DISTINCT id FROM unnest(ARRAY[$placeholders]::integer[]) AS records(id)) AS ids
+      ORDER BY id
+      ON CONFLICT (task, COALESCE(entity, ''), COALESCE(record_id, 0), COALESCE(params::text, ''))
+        WHERE claimed_by IS NULL
+      DO UPDATE SET priority = LEAST(work_queue.priority, EXCLUDED.priority),
+        cost_estimate = LEAST(work_queue.cost_estimate, EXCLUDED.cost_estimate), error_detail = NULL
+      SQL, array_merge([
+        $fields['task'],
+        $fields['entity'] ?? NULL,
+        $fields['cost_estimate'],
+        $fields['priority'],
+        $fields['params'] ?? NULL,
+      ], array_values($recordIds)));
   }
 
   /**

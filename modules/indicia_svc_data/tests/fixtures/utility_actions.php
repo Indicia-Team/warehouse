@@ -35,6 +35,7 @@ class Utility_Action_Database {
   public static $calls = 0;
   public static $link;
   public static $effects = 0;
+  public static $writeSteps = [];
 
   public function __construct() {
     self::$calls++;
@@ -57,7 +58,12 @@ class Utility_Action_Database {
   public function query($sql, array $parameters = []) {
     $normalised = preg_replace('/\s+/', ' ', trim($sql));
     if (str_starts_with($normalised, 'SELECT COUNT(*) AS count FROM')) {
-      return new Utility_Action_Result([['count' => !empty($GLOBALS['scenario']['deny_access']) ? 0 : 1]]);
+      $count = 1;
+      if (($GLOBALS['scenario']['utility_action'] ?? '') === 'list_redet') {
+        preg_match('/WHERE r\.id IN \(([\d,]+)\)/', $normalised, $matches);
+        $count = count(explode(',', $matches[1]));
+      }
+      return new Utility_Action_Result([['count' => !empty($GLOBALS['scenario']['deny_access']) ? 0 : $count]]);
     }
     if (str_starts_with($normalised, 'SELECT external_key FROM cache_taxa_taxon_lists')) {
       return new Utility_Action_Result([['external_key' => 'TEST-TAXON']]);
@@ -85,6 +91,7 @@ class Utility_Action_Database {
       return new Utility_Action_Result([['string_agg' => '1']]);
     }
     if (in_array($normalised, ['START TRANSACTION;', 'COMMIT;', 'ROLLBACK;'], TRUE)) {
+      self::$writeSteps[] = $normalised;
       return new Utility_Action_Result([]);
     }
     if (str_starts_with($normalised, 'UPDATE ')
@@ -125,6 +132,12 @@ class Utility_Action_Database {
     if (!in_array($table, ['occurrence_comments', 'sample_comments'], TRUE)) {
       throw new LogicException("Unexpected insert table: $table");
     }
+    if ($table === 'occurrence_comments') {
+      self::$writeSteps[] = 'insert comment';
+      if (!empty($GLOBALS['scenario']['fail_occurrence_comment'])) {
+        throw new RuntimeException('Occurrence comment insert failed.');
+      }
+    }
     self::$effects++;
   }
 }
@@ -157,6 +170,7 @@ class data_utils {
   }
 
   public static function applyWorkflowToOccurrenceVerificationUpdates(...$parameters) {
+    Utility_Action_Database::$writeSteps[] = 'update occurrence';
     Utility_Action_Database::$effects++;
   }
 }
@@ -166,6 +180,25 @@ class data_utils {
  */
 class WorkQueue {
   public function enqueue($db, array $entry) {
+    Utility_Action_Database::$writeSteps[] = 'enqueue task';
+    Utility_Action_Database::$effects++;
+  }
+
+  public function enqueueList($db, array $recordIds, array $fields) {
+    Utility_Action_Database::$writeSteps[] = [$fields['task'], array_map('intval', $recordIds)];
+    Utility_Action_Database::$effects++;
+  }
+}
+
+/**
+ * Record immediate cache refreshes and optionally simulate a refresh failure.
+ */
+class cache_builder {
+  public static function refreshOccurrences($db, array $ids) {
+    Utility_Action_Database::$writeSteps[] = ['refresh occurrences', array_map('intval', $ids)];
+    if (!empty($GLOBALS['scenario']['fail_redet_refresh'])) {
+      throw new RuntimeException('Cache refresh failed.');
+    }
     Utility_Action_Database::$effects++;
   }
 }

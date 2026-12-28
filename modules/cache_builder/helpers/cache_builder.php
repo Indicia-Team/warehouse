@@ -89,10 +89,12 @@ HTML;
    *   Database connection.
    * @param string $table
    *   Entity name to update (e.g. sample, occurrence, taxa_taxon_list).
+   * @param bool $showProgress
+   *   Display HTML progress for scheduled and queued batches.
    */
-  public static function makeChanges($db, $table) {
+  public static function makeChanges($db, $table, bool $showProgress = TRUE) {
     $queries = kohana::config("cache_builder.$table");
-    cache_builder::do_delete($db, $table, $queries);
+    cache_builder::do_delete($db, $table, $queries, $showProgress);
     // Preprocess some of the tags in the queries.
     if (is_array($queries['update'])) {
       foreach ($queries['update'] as &$sql) {
@@ -110,7 +112,7 @@ HTML;
         $queries['update']
       );
     }
-    cache_builder::run_statement($db, $table, $queries['update'], 'update');
+    cache_builder::run_statement($db, $table, $queries['update'], 'update', $showProgress);
     // Preprocess some of the tags in the queries.
     if (is_array($queries['insert'])) {
       foreach ($queries['insert'] as &$sql) {
@@ -128,11 +130,11 @@ HTML;
         $queries['insert']
       );
     }
-    cache_builder::run_statement($db, $table, $queries['insert'], 'insert');
+    cache_builder::run_statement($db, $table, $queries['insert'], 'insert', $showProgress);
     if (isset($queries['extra_multi_record_updates'])) {
-      cache_builder::run_statement($db, $table, $queries['extra_multi_record_updates'], 'final update');
+      cache_builder::run_statement($db, $table, $queries['extra_multi_record_updates'], 'final update', $showProgress);
     }
-    if (!variable::get("populated-$table")) {
+    if ($showProgress && !variable::get("populated-$table")) {
       $tableEsc = pg_escape_identifier($db->getLink(), $table);
       $cacheTableEsc = pg_escape_identifier($db->getLink(), "cache_$table");
       if (in_array($table, ['occurrences', 'samples'])) {
@@ -148,6 +150,25 @@ HTML;
       $percent = round($cacheQuery[0]['count'] * 100 / $totalQuery[0]['count']);
       echo "<p>Initial population of $table progress $percent%.</p>";
     }
+  }
+
+  /**
+   * Rebuild occurrences and their map squares in the caller's transaction.
+   *
+   * @param object $db
+   *   Database object.
+   * @param array $ids
+   *   Record IDs to refresh in the cache.
+   */
+  public static function refreshOccurrences($db, array $ids) {
+    $idCsv = implode(',', $ids);
+    warehouse::validateIntCsvListParam($idCsv);
+    $db->query(<<<SQL
+      CREATE TEMPORARY TABLE needs_update_occurrences ON COMMIT DROP AS
+      SELECT id, deleted FROM occurrences WHERE id IN ($idCsv)
+      SQL);
+    self::makeChanges($db, 'occurrences', FALSE);
+    postgreSQL::insertMapSquaresForOccurrences($ids, $db);
   }
 
   /**
@@ -438,7 +459,7 @@ SQL;
    * @param array $queries
    *   List of configured queries for this table, which might include non-default delete queries.
    */
-  private static function do_delete($db, $table, $queries) {
+  private static function do_delete($db, $table, $queries, bool $showProgress) {
     // Set up a default delete query if none are specified.
     if (!isset($queries['delete_query'])) {
       $needsUpdateTable = pg_escape_identifier($db->getLink(), "needs_update_$table");
@@ -449,7 +470,7 @@ SQL;
     foreach ($queries['delete_query'] as $query) {
       $count += $db->query($query)->count();
     }
-    if (variable::get("populated-$table")) {
+    if ($showProgress && variable::get("populated-$table")) {
       echo "    <tr><th scope=\"row\">Delete(s)</th><td>$count</td></tr>\n";
     }
   }
@@ -464,14 +485,16 @@ SQL;
    *   associative array of SQL strings if multiple required to do the task.
    * @param string $action
    *   Term describing the action, used for feedback only.
+   * @param bool $showProgress
+   *   Display HTML progress for this action.
    */
-  private static function run_statement($db, $table, $query, $action) {
+  private static function run_statement($db, $table, $query, $action, bool $showProgress) {
     $master_list_id = warehouse::getMasterTaxonListId();
     if (is_array($query)) {
       foreach ($query as $title => $sql) {
         $sql = str_replace('#master_list_id#', $master_list_id, $sql);
         $count = $db->query($sql)->count();
-        if (variable::get("populated-$table")) {
+        if ($showProgress && variable::get("populated-$table")) {
           echo "    <tr><th scope=\"row\">$action(s) for $title</th><td>$count</td></tr>\n";
         }
       }
@@ -479,7 +502,7 @@ SQL;
     else {
       $sql = str_replace('#master_list_id#', $master_list_id, $query);
       $count = $db->query($sql)->count();
-      if (variable::get("populated-$table")) {
+      if ($showProgress && variable::get("populated-$table")) {
         echo "    <tr><th scope=\"row\">$action(s)</th><td>$count</td></tr>\n";
       }
     }

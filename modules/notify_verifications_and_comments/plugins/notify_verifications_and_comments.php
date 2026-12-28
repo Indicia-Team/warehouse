@@ -62,12 +62,14 @@ function notify_verifications_and_comments_scheduled_task($lastRunDate, $db, $ma
       if ($notification->auto_generated === 't' && substr($notification->generated_by ?? '', 0, 12) === 'data_cleaner'
           && $notification->record_owner === 't') {
         $comment = <<<TXT
-The following message was attached to your record of $taxonLabel at $notification->public_entered_sref on $date
-when it was checked using the
-<a target="_blank" href="http://www.nbn.org.uk/Tools-Resources/Recording-Resources/NBN-Record-Cleaner.aspx"> NBN Record
-Cleaner</a>. This does not mean the record is incorrect or is being disputed; the information below is merely a flag
-against the record that might provide useful information for recording and verification purposes.
-TXT;
+          The following message was attached to your record of $taxonLabel at $notification->public_entered_sref on $date
+          when it was checked using the
+          <a target="_blank" href="http://www.nbn.org.uk/Tools-Resources/Recording-Resources/NBN-Record-Cleaner.aspx"> NBN Record
+          Cleaner</a>. This does not mean the record is incorrect or is being disputed; the information below is merely a flag
+          against the record that might provide useful information for recording and verification purposes.
+        TXT;
+        // Dont' want the line feeds in this comment in the email, so remove them.
+        $comment = str_replace(["\r", "\n"], '', $comment);
       }
       elseif ($notification->verified_on > $lastRunDate && $notification->record_status !== 'I'
           && $notification->record_status !== 'T' && $notification->record_status !== 'C') {

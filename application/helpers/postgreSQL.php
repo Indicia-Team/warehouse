@@ -67,9 +67,9 @@ class postgreSQL {
    * Runs a query to select the notification data to generate for verification
    * and comment status updates since the last run date. This allows recorders
    * to be notified of verification actions and/or comments on their records.
-   * Excludes confidential records but not sensitive records, though verifiers
-   * who verify or query a confidential record will be notified on
-   * subsequent comments.
+   * Excludes confidential records but not sensitive records. Verifiers who
+   * verify or query a confidential record can still receive notifications
+   * about subsequent non-confidential comments.
    */
   public static function selectVerificationAndCommentNotifications($lastRunDate, $maxTime, $db) {
     // Note this query excludes user 1 from the notifications (admin user) as
@@ -123,7 +123,7 @@ union
 
 -- verifications (human only, no longer notify on automated verification)
 select distinct 'V', co.id, co.created_by_id as notify_user_id, cttl.taxon, cttl.language_iso, cttl.preferred_taxon, cttl.default_common_name, co.date_start, co.date_end, co.date_type, snf.public_entered_sref,
-        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by, co.record_status, co.record_substatus, co.updated_on, oc.created_by_id as occurrence_comment_created_by_id,
+        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by, oc.record_status, oc.record_substatus, co.updated_on, oc.created_by_id as occurrence_comment_created_by_id,
         'oc_id:' || oc.id::varchar as source_detail, 't' as record_owner
 from cache_occurrences_functional co
 join cache_samples_nonfunctional snf on snf.id=co.sample_id
@@ -147,6 +147,7 @@ join cache_taxa_taxon_lists cttl on cttl.id=co.taxa_taxon_list_id
 join occurrence_comments oc on oc.occurrence_id=co.id and oc.deleted=false and  oc.created_on between $lastRunDate and $maxTime
   and oc.record_status is null and oc.auto_generated=false and oc.confidential=false
 left join occurrence_comments oc2 on oc2.occurrence_id=co.id and oc2.deleted=false and oc2.created_on between $lastRunDate and $maxTime
+  and oc2.created_by_id=oc.created_by_id
   and oc2.record_status is not null and oc2.auto_generated=false
 where co.created_by_id<>1 and co.created_by_id<>oc.created_by_id and co.confidential=false
 and co.training=false
@@ -155,18 +156,22 @@ union
 
 -- a record you commented on then verified or a comment on a record you've previously commented on
 select distinct 'C' as source_type, co.id, ocprev.created_by_id as notify_user_id, cttl.taxon, cttl.language_iso, cttl.preferred_taxon, cttl.default_common_name, co.date_start, co.date_end, co.date_type, snf.public_entered_sref,
-        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by, co.record_status, co.record_substatus, co.updated_on as updated_on, oc.created_by_id as occurrence_comment_created_by_id,
+        co.verified_on, oc.comment, oc.auto_generated, oc.generated_by,
+        coalesce(oc.record_status, co.record_status),
+        case when oc.record_status is not null then oc.record_substatus else co.record_substatus end,
+        co.updated_on as updated_on, oc.created_by_id as occurrence_comment_created_by_id,
         'oc_id:' || oc.id::varchar as source_detail, 'f' as record_owner
 from cache_occurrences_functional co
 join cache_samples_nonfunctional snf on snf.id=co.sample_id
 join cache_taxa_taxon_lists cttl on cttl.id=co.taxa_taxon_list_id
 join occurrence_comments ocprev on ocprev.occurrence_id=co.id and ocprev.deleted=false and ocprev.created_by_id<>co.created_by_id and ocprev.created_by_id<>1
 join occurrence_comments oc on oc.occurrence_id=co.id and oc.deleted=false and  oc.created_on between $lastRunDate and $maxTime
+  and oc.confidential=false
   and oc.created_by_id<>ocprev.created_by_id and oc.id>ocprev.id
 where co.created_by_id<>1 and oc.created_by_id<>1
 and co.training=false
--- if not the verifier, then confidential records remain hidden
-and (ocprev.record_status is not null or ocprev.query='t' or (co.confidential=false and oc.confidential=false))
+-- only past verifiers or queriers can receive notifications about confidential records
+and (ocprev.record_status is not null or ocprev.query='t' or co.confidential=false)
 -- only notify if not the commenter or record owner
 and ocprev.created_by_id<>oc.created_by_id and ocprev.created_by_id<>co.created_by_id;
 
@@ -175,6 +180,7 @@ select rn.*, case u.id when 1 then u.username else p.first_name || ' ' || p.surn
 from records_to_notify rn
 join occurrences o on o.id=rn.id
 left join notifications n on n.linked_id=o.id
+          and n.user_id=rn.notify_user_id
           and n.source_type=rn.source_type
           and n.source_detail=rn.source_detail
 join users u on u.id=coalesce(rn.occurrence_comment_created_by_id, o.verified_by_id)
