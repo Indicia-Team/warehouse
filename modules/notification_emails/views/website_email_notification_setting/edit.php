@@ -123,6 +123,14 @@ echo data_entry_helper::select([
   'default' => empty($data['PT']) ? NULL : $data['PT'],
 ]);
 
+echo data_entry_helper::select([
+  'fieldname' => 'notification_source_type:GU',
+  'label' => 'Pending group membership notification emails',
+  'lookupValues' => $frequencyOptions,
+  'blankText' => '- no emails -',
+  'default' => empty($data['GU']) ? NULL : $data['GU'],
+]);
+
 ?>
 </div>
 
@@ -144,6 +152,7 @@ jQuery('document').ready(function($) {
       VT: $('#notification_source_type\\:VT').val(),
       M: $('#notification_source_type\\:M').val(),
       PT: $('#notification_source_type\\:PT').val(),
+      GU: $('#notification_source_type\\:GU').val(),
     }
     $.ajax({
       type: 'POST',

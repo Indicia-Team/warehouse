@@ -27,10 +27,17 @@ class Website_email_notification_setting_Controller extends Indicia_Controller {
    * Controller action for the email settings edit form.
    */
   public function index() {
+    $this->set_website_access('editor');
     $view = new View('website_email_notification_setting/edit');
     $website_id = (int) $this->uri->last_segment();
     if ($website_id <= 0) {
       throw new Kohana_404_Exception('The page you requested could not be found.');
+    }
+    if (!is_null($this->auth_filter) && $this->auth_filter['field'] === 'website_id') {
+      $allowedWebsiteIds = array_map('intval', $this->auth_filter['values']);
+      if (!in_array($website_id, $allowedWebsiteIds, TRUE)) {
+        throw new Kohana_404_Exception('The page you requested could not be found.');
+      }
     }
     $data = [];
     $rows = $this->db->select('notification_source_type, notification_frequency')
