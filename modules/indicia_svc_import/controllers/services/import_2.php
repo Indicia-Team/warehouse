@@ -32,6 +32,7 @@ define('SYSTEM_FIELD_NAMES', [
 
 require 'vendor/autoload.php';
 
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ImportDate;
 
 /**
@@ -2565,6 +2566,7 @@ SQL;
    */
   private function loadNextRecordsBatch($fileName, array &$config) {
     $this->validateImportColumns($config['columns']);
+    $lastColumn = Coordinate::stringFromColumnIndex(count($config['columns']));
     $importTools = new ImportTools();
     // Larger batch size for big imports is more efficient at expensive of progress granularity.
     $batchLimit = max(min((int) round($config['totalRows'] / 20), 5000), 500);
@@ -2574,10 +2576,13 @@ SQL;
     $rows = [];
     $db = new Database();
     foreach ($file as $rowObject) {
-      if ($rowObject->isEmpty()) {
+      if ($rowObject->isEmpty(0, 'A', $lastColumn)) {
         continue;
       }
-      $data = array_map(fn ($value) => trim($value ?? ''), $importTools->rowToArray($rowObject));
+      $data = array_map(
+        fn ($value) => trim($value ?? ''),
+        $importTools->rowToArray($rowObject, NULL, $lastColumn)
+      );
       if (implode('', $data) === '') {
         continue;
       }

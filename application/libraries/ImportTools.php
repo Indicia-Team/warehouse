@@ -30,6 +30,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Reader\Xls;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
+use PhpOffice\PhpSpreadsheet\Worksheet\CellIterator;
 use PhpOffice\PhpSpreadsheet\Worksheet\Row;
 
 // PhpSpreadsheet 5.7.0 added type hints to the IReadFilter interface, so we
@@ -252,6 +253,7 @@ class ImportTools {
   public function getRowCountForFile($fileName) {
     $reader = $this->getReader($fileName);
     // Minimise data read from spreadsheet - first sheet only.
+    $reader->setReadEmptyCells(FALSE);
     $worksheetData = $reader->listWorksheetInfo(DOCROOT . "import/$fileName");
     if (count($worksheetData) === 0) {
       throw new Exception('Spreadsheet contains no worksheets');
@@ -293,9 +295,10 @@ class ImportTools {
    * @return array
    *   Row data as a simple or associative array.
    */
-  public function rowToArray(Row $row, ?array $columnTitles = NULL) {
-    $cellIterator = $row->getCellIterator();
+  public function rowToArray(Row $row, ?array $columnTitles = NULL, ?string $endColumn = NULL) {
+    $cellIterator = $row->getCellIterator('A', $endColumn);
     $cellIterator->setIterateOnlyExistingCells(false);
+    $cellIterator->setIfNotExists(CellIterator::IF_NOT_EXISTS_RETURN_NULL);
     $rowData = [];
     foreach ($cellIterator as $index => $cell) {
       if ($columnTitles) {
@@ -305,11 +308,11 @@ class ImportTools {
           $titleKey = Coordinate::columnIndexFromString($index) - 1;
         }
         if (array_key_exists($titleKey, $columnTitles)) {
-          $rowData[$columnTitles[$titleKey]] = $cell->getValue();
+          $rowData[$columnTitles[$titleKey]] = $cell?->getValue();
         }
       }
       else {
-        $rowData[] = $cell->getValue();
+        $rowData[] = $cell?->getValue();
       }
     }
     return $rowData;
